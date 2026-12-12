@@ -44,12 +44,6 @@ export default defineConfig({
     hookTimeout: 30000,
     teardownTimeout: 30000,
     pool: 'threads',
-    poolOptions: {
-      threads: {
-        singleThread: false,
-        useAtomics: true
-      }
-    },
     mockReset: true,
     clearMocks: true,
     restoreMocks: true,
