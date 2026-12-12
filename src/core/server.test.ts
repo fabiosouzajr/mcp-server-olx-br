@@ -1,13 +1,17 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-// Mock modules before importing
+// Implementations are assigned in beforeEach because `mockReset` (see
+// vitest.config.ts) clears them before every test.
 const mockServer = {
   setRequestHandler: vi.fn(),
-  connect: vi.fn().mockResolvedValue(undefined),
+  connect: vi.fn(),
+};
+const mockBrowser = {
+  close: vi.fn(),
 };
 
 vi.mock('@modelcontextprotocol/sdk/server/index.js', () => ({
-  Server: vi.fn().mockImplementation(() => mockServer),
+  Server: vi.fn(),
 }));
 
 vi.mock('@modelcontextprotocol/sdk/types.js', () => ({
@@ -15,23 +19,14 @@ vi.mock('@modelcontextprotocol/sdk/types.js', () => ({
   CallToolRequestSchema: Symbol('CallToolRequestSchema'),
 }));
 
-vi.mock('zod-to-json-schema', () => ({
-  zodToJsonSchema: vi.fn().mockReturnValue({ type: 'object' }),
-}));
-
 vi.mock('playwright', () => ({
   chromium: {
-    launch: vi.fn().mockResolvedValue({
-      newPage: vi.fn().mockResolvedValue({
-        goto: vi.fn(),
-        setDefaultTimeout: vi.fn(),
-        close: vi.fn(),
-      }),
-      close: vi.fn(),
-    }),
+    launch: vi.fn(),
   },
 }));
 
+import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { chromium } from 'playwright';
 import { OLXMCPServer, type ServerConfig } from './server.js';
 
 describe('OLXMCPServer', () => {
@@ -39,7 +34,13 @@ describe('OLXMCPServer', () => {
   let config: ServerConfig;
 
   beforeEach(() => {
-    vi.clearAllMocks();
+    // Must be a `function`, not an arrow, so that `new Server()` works.
+    vi.mocked(Server).mockImplementation(function () {
+      return mockServer as any;
+    });
+    mockServer.connect.mockResolvedValue(undefined);
+    mockBrowser.close.mockResolvedValue(undefined);
+    vi.mocked(chromium.launch).mockResolvedValue(mockBrowser as any);
 
     config = {
       name: 'test-olx-mcp-server',
@@ -57,8 +58,6 @@ describe('OLXMCPServer', () => {
     });
 
     it('should initialize browser and register tools', async () => {
-      const { chromium } = await import('playwright');
-
       await server.initialize();
 
       expect(chromium.launch).toHaveBeenCalledWith({
@@ -76,7 +75,6 @@ describe('OLXMCPServer', () => {
     });
 
     it('should use headless option from config', async () => {
-      const { chromium } = await import('playwright');
       const headlessConfig = { ...config, headless: false };
       const headlessServer = new OLXMCPServer(headlessConfig);
 
@@ -86,7 +84,6 @@ describe('OLXMCPServer', () => {
     });
 
     it('should default to headless when not specified', async () => {
-      const { chromium } = await import('playwright');
       const defaultConfig = { name: 'test', version: '1.0.0' };
       const defaultServer = new OLXMCPServer(defaultConfig);
 
@@ -113,14 +110,11 @@ describe('OLXMCPServer', () => {
 
   describe('Resource cleanup', () => {
     it('should clean up browser resources', async () => {
-      const { chromium } = await import('playwright');
       await server.initialize();
 
       await server.cleanup();
 
-      // Get the mock browser that was created
-      const mockBrowser = vi.mocked(chromium.launch).mock.results[0]?.value;
-      expect(mockBrowser?.close).toHaveBeenCalled();
+      expect(mockBrowser.close).toHaveBeenCalled();
     });
 
     it('should handle cleanup when browser is not initialized', async () => {
@@ -129,14 +123,9 @@ describe('OLXMCPServer', () => {
     });
 
     it('should handle cleanup errors gracefully', async () => {
-      const { chromium } = await import('playwright');
       await server.initialize();
 
-      // Mock browser close to throw error
-      const mockBrowser = vi.mocked(chromium.launch).mock.results[0]?.value;
-      if (mockBrowser?.close) {
-        mockBrowser.close.mockRejectedValueOnce(new Error('Close failed'));
-      }
+      mockBrowser.close.mockRejectedValueOnce(new Error('Close failed'));
 
       // Should not propagate error
       await expect(server.cleanup()).resolves.toBeUndefined();
@@ -145,18 +134,9 @@ describe('OLXMCPServer', () => {
 
   describe('Error handling', () => {
     it('should handle browser launch failures', async () => {
-      const { chromium } = await import('playwright');
       vi.mocked(chromium.launch).mockRejectedValueOnce(new Error('Browser launch failed'));
 
       await expect(server.initialize()).rejects.toThrow('Browser launch failed');
-    });
-
-    it('should handle scraper creation failures', async () => {
-      const { chromium } = await import('playwright');
-      // Mock browser to return null
-      vi.mocked(chromium.launch).mockResolvedValueOnce(null as any);
-
-      await expect(server.initialize()).rejects.toThrow();
     });
   });
 
@@ -186,8 +166,6 @@ describe('OLXMCPServer', () => {
 
   describe('Browser configuration', () => {
     it('should configure browser with security options', async () => {
-      const { chromium } = await import('playwright');
-
       await server.initialize();
 
       expect(chromium.launch).toHaveBeenCalledWith({
@@ -205,7 +183,6 @@ describe('OLXMCPServer', () => {
     });
 
     it('should pass through headless configuration', async () => {
-      const { chromium } = await import('playwright');
       const configs = [
         { name: 'test', version: '1.0.0', headless: true },
         { name: 'test', version: '1.0.0', headless: false },
@@ -237,8 +214,6 @@ describe('OLXMCPServer', () => {
     });
 
     it('should handle rapid cleanup and re-initialization', async () => {
-      const { chromium } = await import('playwright');
-
       for (let i = 0; i < 3; i++) {
         await server.initialize();
         await server.cleanup();

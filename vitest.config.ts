@@ -3,7 +3,7 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   esbuild: {
-    target: 'node18'
+    target: 'node20'
   },
   test: {
     globals: true,
@@ -44,12 +44,6 @@ export default defineConfig({
     hookTimeout: 30000,
     teardownTimeout: 30000,
     pool: 'threads',
-    poolOptions: {
-      threads: {
-        singleThread: false,
-        useAtomics: true
-      }
-    },
     mockReset: true,
     clearMocks: true,
     restoreMocks: true,

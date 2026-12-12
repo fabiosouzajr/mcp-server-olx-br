@@ -1,6 +1,6 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { zodToJsonSchema } from 'zod-to-json-schema';
+import { z } from 'zod';
 import { chromium, Browser } from 'playwright';
 
 import { ToolRegistry } from './tool-registry.js';
@@ -65,7 +65,7 @@ export class OLXMCPServer {
       tools: this.registry.getAllTools().map(tool => ({
         name: tool.name,
         description: tool.description,
-        inputSchema: zodToJsonSchema(tool.inputSchema),
+        inputSchema: z.toJSONSchema(tool.inputSchema, { io: 'input', target: 'draft-7' }),
       })),
     }));
 
@@ -103,8 +103,15 @@ export class OLXMCPServer {
       this.scraperFactory.clearCache();
       this.scraperFactory = undefined as OlxScraperFactory | undefined;
     }
+    // The tools hold the old factory, and initialize() registers them again.
+    this.registry.clear();
     if (this.browser) {
-      await this.browser.close();
+      try {
+        await this.browser.close();
+      } catch (error) {
+        // Cleanup runs during shutdown, so report the failure and carry on.
+        console.error('Failed to close browser:', error);
+      }
       this.browser = undefined as Browser | undefined;
     }
   }
