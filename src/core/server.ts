@@ -103,8 +103,15 @@ export class OLXMCPServer {
       this.scraperFactory.clearCache();
       this.scraperFactory = undefined as OlxScraperFactory | undefined;
     }
+    // The tools hold the old factory, and initialize() registers them again.
+    this.registry.clear();
     if (this.browser) {
-      await this.browser.close();
+      try {
+        await this.browser.close();
+      } catch (error) {
+        // Cleanup runs during shutdown, so report the failure and carry on.
+        console.error('Failed to close browser:', error);
+      }
       this.browser = undefined as Browser | undefined;
     }
   }
