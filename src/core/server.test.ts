@@ -15,10 +15,6 @@ vi.mock('@modelcontextprotocol/sdk/types.js', () => ({
   CallToolRequestSchema: Symbol('CallToolRequestSchema'),
 }));
 
-vi.mock('zod-to-json-schema', () => ({
-  zodToJsonSchema: vi.fn().mockReturnValue({ type: 'object' }),
-}));
-
 vi.mock('playwright', () => ({
   chromium: {
     launch: vi.fn().mockResolvedValue({

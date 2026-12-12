@@ -1,6 +1,6 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { zodToJsonSchema } from 'zod-to-json-schema';
+import { z } from 'zod';
 import { chromium, Browser } from 'playwright';
 
 import { ToolRegistry } from './tool-registry.js';
@@ -65,7 +65,7 @@ export class OLXMCPServer {
       tools: this.registry.getAllTools().map(tool => ({
         name: tool.name,
         description: tool.description,
-        inputSchema: zodToJsonSchema(tool.inputSchema),
+        inputSchema: z.toJSONSchema(tool.inputSchema, { io: 'input', target: 'draft-7' }),
       })),
     }));
 

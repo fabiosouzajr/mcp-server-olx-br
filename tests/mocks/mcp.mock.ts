@@ -70,15 +70,6 @@ export const mockMCPSDK = () => {
     ListToolsRequestSchema: mockListToolsRequestSchema,
     CallToolRequestSchema: mockCallToolRequestSchema,
   }));
-
-  vi.mock('zod-to-json-schema', () => ({
-    zodToJsonSchema: vi.fn().mockImplementation(schema => ({
-      type: 'object',
-      properties: {},
-      required: [],
-      ...schema,
-    })),
-  }));
 };
 
 // Utility to simulate MCP tool calls
