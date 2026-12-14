@@ -45,16 +45,20 @@ export function buildSearchUrl(filters: SearchFilters): string {
  */
 export function assertSearchApplied(filters: SearchFilters, appliedQuery: string): void {
   const applied = new URLSearchParams(appliedQuery);
-  const check = (ok: boolean, what: string): void => {
+  const check = (ok: boolean, what: string, advice = ''): void => {
     if (!ok) {
       throw new NonRetryableError(
-        `olx.com.br ignored the ${what} filter (applied: ${appliedQuery})`
+        `olx.com.br ignored the ${what} filter (applied: ${appliedQuery})${advice}`
       );
     }
   };
 
   if (filters.city) {
-    check(applied.has('loc_municipality_id'), `city ${filters.city}`);
+    check(
+      applied.has('loc_municipality_id'),
+      `city ${filters.city}`,
+      ': search the whole state instead'
+    );
   } else if (filters.state) {
     check(applied.has('loc_state_id'), `state ${filters.state}`);
   }
