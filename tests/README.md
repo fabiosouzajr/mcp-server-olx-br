@@ -24,7 +24,6 @@ This project uses a comprehensive testing infrastructure built with Vitest, feat
 ### Mock Factories (`tests/utils/test-helpers.ts`)
 - `createMockListing()` - Creates mock listing data
 - `createMockSearchResult()` - Creates mock search results
-- `createMockSearchFilters()` - Creates mock search filter objects
 - `createSuccessResult()` / `createErrorResult()` - Creates Result type instances
 - `assertIsSuccess()` / `assertIsError()` - Type-safe assertion helpers
 

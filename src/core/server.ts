@@ -6,7 +6,7 @@ import { chromium, Browser } from 'playwright';
 import { ToolRegistry } from './tool-registry.js';
 import { SearchListingsTool } from '../tools/search/search-listings.tool.js';
 import { GetListingDetailsTool } from '../tools/listing/get-listing-details.tool.js';
-import { OlxScraperFactory } from '../scrapers/olx/scraper.factory.js';
+import { OlxBrScraper } from '../scrapers/olx-br/olx-br.scraper.js';
 
 export interface ServerConfig {
   readonly name: string;
@@ -18,7 +18,7 @@ export class OLXMCPServer {
   private readonly registry = new ToolRegistry();
   private readonly server: Server;
   private browser?: Browser | undefined;
-  private scraperFactory?: OlxScraperFactory | undefined;
+  private scraper?: OlxBrScraper | undefined;
 
   constructor(private readonly config: ServerConfig) {
     this.server = new Server(
@@ -51,13 +51,12 @@ export class OLXMCPServer {
       ],
     });
 
-    // Create scraper factory
-    this.scraperFactory = new OlxScraperFactory(this.browser);
+    this.scraper = new OlxBrScraper(this.browser);
 
     // Register tools
     this.registry
-      .register(new SearchListingsTool(this.scraperFactory))
-      .register(new GetListingDetailsTool(this.scraperFactory));
+      .register(new SearchListingsTool(this.scraper))
+      .register(new GetListingDetailsTool(this.scraper));
   }
 
   private setupHandlers(): void {
@@ -99,11 +98,8 @@ export class OLXMCPServer {
   }
 
   async cleanup(): Promise<void> {
-    if (this.scraperFactory) {
-      this.scraperFactory.clearCache();
-      this.scraperFactory = undefined as OlxScraperFactory | undefined;
-    }
-    // The tools hold the old factory, and initialize() registers them again.
+    this.scraper = undefined;
+    // The tools hold the old scraper, and initialize() registers them again.
     this.registry.clear();
     if (this.browser) {
       try {

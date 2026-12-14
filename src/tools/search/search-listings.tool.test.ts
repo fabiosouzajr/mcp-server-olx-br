@@ -1,8 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { z } from 'zod';
 
 import { SearchListingsTool } from './search-listings.tool.js';
-import { OlxScraperFactory } from '../../scrapers/olx/scraper.factory.js';
-import { BaseOlxScraper } from '../../scrapers/olx/base-olx.scraper.js';
 import {
   createMockSearchResult,
   createSuccessResult,
@@ -11,30 +10,21 @@ import {
   assertIsError,
 } from '../../../tests/utils/test-helpers.js';
 import { createMockAbortSignal } from '../../../tests/mocks/mcp.mock.js';
-import type { SearchFilters } from '../../core/types.js';
+import type { ListingSource, SearchFilters } from '../../scrapers/olx-br/types.js';
 
 describe('SearchListingsTool', () => {
   let searchTool: SearchListingsTool;
-  let mockScraper: BaseOlxScraper;
-  let mockScraperFactory: OlxScraperFactory;
+  let source: ListingSource;
 
   beforeEach(() => {
-    mockScraper = {
-      scrape: vi.fn(),
-      validateQuery: vi.fn(),
-    } as unknown as BaseOlxScraper;
-
-    mockScraperFactory = {
-      getScraper: vi.fn().mockReturnValue(mockScraper),
-    } as unknown as OlxScraperFactory;
-
-    searchTool = new SearchListingsTool(mockScraperFactory);
+    source = { scrape: vi.fn(), getListingDetails: vi.fn() };
+    searchTool = new SearchListingsTool(source);
   });
 
   describe('Tool properties', () => {
     it('should have correct name and description', () => {
       expect(searchTool.name).toBe('searchListings');
-      expect(searchTool.description).toContain('Search for listings on OLX domains');
+      expect(searchTool.description).toContain('olx.com.br');
       expect(searchTool.inputSchema).toBeDefined();
     });
   });
@@ -42,10 +32,9 @@ describe('SearchListingsTool', () => {
   describe('Successful search operations', () => {
     it('should execute search with valid minimal arguments', async () => {
       const mockResult = createMockSearchResult();
-      (mockScraper.scrape as any).mockResolvedValue(createSuccessResult(mockResult));
+      (source.scrape as any).mockResolvedValue(createSuccessResult(mockResult));
 
       const result = await searchTool.execute({
-        domain: 'olx.pt',
         query: 'iPhone',
       });
 
@@ -54,11 +43,11 @@ describe('SearchListingsTool', () => {
       expect(result.data.totalCount).toBe(2);
 
       // Verify scraper was called with correct filters
-      expect(mockScraper.scrape).toHaveBeenCalledWith(
+      expect(source.scrape).toHaveBeenCalledWith(
         expect.objectContaining({
           query: 'iPhone',
           page: 1,
-          limit: 20,
+          limit: 50,
           sortBy: 'relevance',
         }),
         undefined
@@ -67,13 +56,13 @@ describe('SearchListingsTool', () => {
 
     it('should execute search with all arguments', async () => {
       const mockResult = createMockSearchResult();
-      (mockScraper.scrape as any).mockResolvedValue(createSuccessResult(mockResult));
+      (source.scrape as any).mockResolvedValue(createSuccessResult(mockResult));
 
       const result = await searchTool.execute({
-        domain: 'olx.pl',
         query: 'Samsung Galaxy',
-        category: 'electronics',
-        location: 'lisboa',
+        category: 'celulares',
+        state: 'SP',
+        city: 'Campinas',
         minPrice: 100,
         maxPrice: 500,
         page: 2,
@@ -84,10 +73,10 @@ describe('SearchListingsTool', () => {
       assertIsSuccess(result);
 
       const expectedFilters: SearchFilters = {
-        domain: 'olx.pl',
         query: 'Samsung Galaxy',
-        category: 'electronics' as any,
-        location: 'lisboa' as any,
+        category: 'celulares',
+        state: 'SP',
+        city: 'Campinas',
         minPrice: 100,
         maxPrice: 500,
         page: 2,
@@ -95,42 +84,38 @@ describe('SearchListingsTool', () => {
         sortBy: 'price-asc',
       };
 
-      expect(mockScraper.scrape).toHaveBeenCalledWith(expectedFilters, undefined);
+      expect(source.scrape).toHaveBeenCalledWith(expectedFilters, undefined);
     });
 
     it('should execute search with category only', async () => {
       const mockResult = createMockSearchResult();
-      (mockScraper.scrape as any).mockResolvedValue(createSuccessResult(mockResult));
+      (source.scrape as any).mockResolvedValue(createSuccessResult(mockResult));
 
       const result = await searchTool.execute({
-        domain: 'olx.pt',
-        category: 'vehicles',
+        category: 'ciclismo',
       });
 
       assertIsSuccess(result);
-      expect(mockScraper.scrape).toHaveBeenCalledWith(
+      expect(source.scrape).toHaveBeenCalledWith(
         expect.objectContaining({
-          category: 'vehicles',
-          query: undefined,
+          category: 'ciclismo',
         }),
         undefined
       );
     });
 
-    it('should execute search with location only', async () => {
+    it('should execute search with state only', async () => {
       const mockResult = createMockSearchResult();
-      (mockScraper.scrape as any).mockResolvedValue(createSuccessResult(mockResult));
+      (source.scrape as any).mockResolvedValue(createSuccessResult(mockResult));
 
       const result = await searchTool.execute({
-        domain: 'olx.pt',
-        location: 'porto',
+        state: 'RJ',
       });
 
       assertIsSuccess(result);
-      expect(mockScraper.scrape).toHaveBeenCalledWith(
+      expect(source.scrape).toHaveBeenCalledWith(
         expect.objectContaining({
-          location: 'porto',
-          query: undefined,
+          state: 'RJ',
         }),
         undefined
       );
@@ -138,18 +123,17 @@ describe('SearchListingsTool', () => {
 
     it('should use default values for optional parameters', async () => {
       const mockResult = createMockSearchResult();
-      (mockScraper.scrape as any).mockResolvedValue(createSuccessResult(mockResult));
+      (source.scrape as any).mockResolvedValue(createSuccessResult(mockResult));
 
       const result = await searchTool.execute({
-        domain: 'olx.pt',
         query: 'test',
       });
 
       assertIsSuccess(result);
-      expect(mockScraper.scrape).toHaveBeenCalledWith(
+      expect(source.scrape).toHaveBeenCalledWith(
         expect.objectContaining({
           page: 1,
-          limit: 20,
+          limit: 50,
           sortBy: 'relevance',
         }),
         undefined
@@ -160,19 +144,19 @@ describe('SearchListingsTool', () => {
   describe('Abort signal handling', () => {
     it('should pass abort signal to scraper', async () => {
       const mockResult = createMockSearchResult();
-      (mockScraper.scrape as any).mockResolvedValue(createSuccessResult(mockResult));
+      (source.scrape as any).mockResolvedValue(createSuccessResult(mockResult));
 
       const abortSignal = createMockAbortSignal(false);
 
-      await searchTool.execute({ domain: 'olx.pt', query: 'test' }, abortSignal);
+      await searchTool.execute({ query: 'test' }, abortSignal);
 
-      expect(mockScraper.scrape).toHaveBeenCalledWith(expect.any(Object), abortSignal);
+      expect(source.scrape).toHaveBeenCalledWith(expect.any(Object), abortSignal);
     });
 
     it('should handle pre-aborted signal', async () => {
       const abortSignal = createMockAbortSignal(true);
 
-      const result = await searchTool.execute({ domain: 'olx.pt', query: 'test' }, abortSignal);
+      const result = await searchTool.execute({ query: 'test' }, abortSignal);
 
       assertIsError(result);
       expect(result.error.message).toBe('Operation cancelled');
@@ -182,10 +166,9 @@ describe('SearchListingsTool', () => {
   describe('Error handling', () => {
     it('should handle scraper errors', async () => {
       const errorMessage = 'Network connection failed';
-      (mockScraper.scrape as any).mockResolvedValue(createErrorResult(errorMessage));
+      (source.scrape as any).mockResolvedValue(createErrorResult(errorMessage));
 
       const result = await searchTool.execute({
-        domain: 'olx.pt',
         query: 'test',
       });
 
@@ -195,10 +178,9 @@ describe('SearchListingsTool', () => {
 
     it('should handle scraper exceptions', async () => {
       const error = new Error('Unexpected scraper error');
-      (mockScraper.scrape as any).mockRejectedValue(error);
+      (source.scrape as any).mockRejectedValue(error);
 
       const result = await searchTool.execute({
-        domain: 'olx.pt',
         query: 'test',
       });
 
@@ -284,7 +266,6 @@ describe('SearchListingsTool', () => {
 
     it('should reject when maxPrice is less than minPrice', async () => {
       const result = await searchTool.execute({
-        domain: 'olx.pt',
         query: 'test',
         minPrice: 200,
         maxPrice: 100,
@@ -298,10 +279,9 @@ describe('SearchListingsTool', () => {
 
     it('should accept when maxPrice equals minPrice', async () => {
       const mockResult = createMockSearchResult();
-      (mockScraper.scrape as any).mockResolvedValue(createSuccessResult(mockResult));
+      (source.scrape as any).mockResolvedValue(createSuccessResult(mockResult));
 
       const result = await searchTool.execute({
-        domain: 'olx.pt',
         query: 'test',
         minPrice: 100,
         maxPrice: 100,
@@ -312,14 +292,13 @@ describe('SearchListingsTool', () => {
 
     it('should reject when no search criteria provided', async () => {
       const result = await searchTool.execute({
-        domain: 'olx.pt',
         page: 1,
         limit: 10,
       });
 
       assertIsError(result);
       expect(result.error.message).toContain(
-        'At least one of query, category, or location must be provided'
+        'At least one of query, category, or state must be provided'
       );
     });
   });
@@ -327,10 +306,10 @@ describe('SearchListingsTool', () => {
   describe('Integration scenarios', () => {
     it('should handle concurrent searches', async () => {
       const mockResult = createMockSearchResult();
-      (mockScraper.scrape as any).mockResolvedValue(createSuccessResult(mockResult));
+      (source.scrape as any).mockResolvedValue(createSuccessResult(mockResult));
 
       const requests = Array.from({ length: 10 }, (_, i) =>
-        searchTool.execute({ domain: 'olx.pt', query: `search${i}` })
+        searchTool.execute({ query: `search${i}` })
       );
 
       const results = await Promise.all(requests);
@@ -340,7 +319,7 @@ describe('SearchListingsTool', () => {
         expect(result.data.listings).toHaveLength(2);
       });
 
-      expect(mockScraper.scrape).toHaveBeenCalledTimes(10);
+      expect(source.scrape).toHaveBeenCalledTimes(10);
     });
 
     it('should handle large search results', async () => {
@@ -348,17 +327,16 @@ describe('SearchListingsTool', () => {
         listings: Array.from({ length: 50 }, (_, i) => ({
           id: `listing-${i}` as any,
           title: `Title ${i}`,
-          url: `https://olx.pt/listing/${i}`,
+          url: `https://www.olx.com.br/vi/${i}`,
         })),
         totalCount: 1000,
         totalPages: 20,
         hasNextPage: true,
       });
 
-      (mockScraper.scrape as any).mockResolvedValue(createSuccessResult(largeResult));
+      (source.scrape as any).mockResolvedValue(createSuccessResult(largeResult));
 
       const result = await searchTool.execute({
-        domain: 'olx.pt',
         query: 'popular search',
         limit: 50,
       });
@@ -377,10 +355,9 @@ describe('SearchListingsTool', () => {
         hasNextPage: false,
       });
 
-      (mockScraper.scrape as any).mockResolvedValue(createSuccessResult(emptyResult));
+      (source.scrape as any).mockResolvedValue(createSuccessResult(emptyResult));
 
       const result = await searchTool.execute({
-        domain: 'olx.pt',
         query: 'nonexistent item xyz',
       });
 
@@ -391,54 +368,53 @@ describe('SearchListingsTool', () => {
     });
   });
 
-  describe('Data type conversions', () => {
-    it('should handle string to branded type conversions', async () => {
-      const mockResult = createMockSearchResult();
-      (mockScraper.scrape as any).mockResolvedValue(createSuccessResult(mockResult));
-
-      await searchTool.execute({
-        domain: 'olx.pt',
-        category: 'electronics',
-        location: 'lisboa',
-      });
-
-      const [filters] = (mockScraper.scrape as any).mock.calls[0];
-
-      expect(filters.category).toBe('electronics');
-      expect(filters.location).toBe('lisboa');
-      // The actual conversion to branded types happens in the implementation
+  describe('Brazilian filters', () => {
+    beforeEach(() => {
+      vi.mocked(source.scrape).mockResolvedValue(createSuccessResult(createMockSearchResult()));
     });
 
-    it('should preserve all filter properties', async () => {
-      const mockResult = createMockSearchResult();
-      (mockScraper.scrape as any).mockResolvedValue(createSuccessResult(mockResult));
-
-      const inputArgs = {
-        domain: 'olx.pt' as const,
-        query: 'test query',
-        category: 'electronics',
-        location: 'porto',
-        minPrice: 50,
-        maxPrice: 500,
-        page: 3,
-        limit: 25,
-        sortBy: 'date' as const,
-      };
-
-      await searchTool.execute(inputArgs);
-
-      const [filters] = (mockScraper.scrape as any).mock.calls[0];
-
-      expect(filters).toMatchObject({
-        query: 'test query',
-        category: 'electronics',
-        location: 'porto',
-        minPrice: 50,
-        maxPrice: 500,
-        page: 3,
-        limit: 25,
-        sortBy: 'date',
+    it('passes Brazilian filters to the source', async () => {
+      await searchTool.execute({
+        query: 'bicicleta',
+        state: 'SP',
+        city: 'Ribeirão Preto',
+        sortBy: 'price-desc',
       });
+
+      expect(source.scrape).toHaveBeenCalledWith(
+        expect.objectContaining({
+          state: 'SP',
+          city: 'Ribeirão Preto',
+          sortBy: 'price-desc',
+          page: 1,
+          limit: 50,
+        }),
+        undefined
+      );
+    });
+
+    it('rejects a city without a state', async () => {
+      const result = await searchTool.execute({ query: 'x', city: 'Campinas' });
+      assertIsError(result);
+      expect(result.error.message).toContain('city requires state');
+    });
+
+    it('rejects an unknown state', async () => {
+      expect((await searchTool.execute({ query: 'x', state: 'XX' as any })).success).toBe(false);
+    });
+
+    it('rejects a category that is not a slug', async () => {
+      expect((await searchTool.execute({ category: '../vi' })).success).toBe(false);
+    });
+
+    it('accepts a state as the only criterion', async () => {
+      expect((await searchTool.execute({ state: 'RJ' })).success).toBe(true);
+    });
+
+    it('tells the model what a city may be', () => {
+      expect(JSON.stringify(z.toJSONSchema(searchTool.inputSchema, { io: 'input' }))).toContain(
+        'Zones and neighbourhoods are not supported'
+      );
     });
   });
 });

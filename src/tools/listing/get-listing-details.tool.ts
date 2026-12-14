@@ -3,26 +3,20 @@ import {
   GetListingDetailsArgsSchema,
   GetListingDetailsArgs,
 } from '../../validation/schemas/listing.schema.js';
-import { Listing, ListingId } from '../../core/types.js';
-import { OlxScraperFactory } from '../../scrapers/olx/scraper.factory.js';
+import type { Listing, ListingId, ListingSource } from '../../scrapers/olx-br/types.js';
 
 export class GetListingDetailsTool extends BaseTool<GetListingDetailsArgs, Listing> {
   readonly name = 'getListingDetails';
   readonly description =
-    'Get detailed information about a specific OLX listing from any supported domain (olx.pt, olx.pl, olx.bg, olx.ro, olx.ua) including description, seller info, and images';
+    'Get detailed information about a listing on OLX Brasil (olx.com.br): description, attributes, seller and images';
   readonly inputSchema = GetListingDetailsArgsSchema;
 
-  constructor(private readonly scraperFactory: OlxScraperFactory) {
+  constructor(private readonly source: ListingSource) {
     super();
   }
 
   protected async executeImpl(args: GetListingDetailsArgs, signal?: AbortSignal): Promise<Listing> {
-    const scraper = this.scraperFactory.getScraper(args.domain);
-    const listingId = args.listingId as ListingId;
-
-    // The scraper skips the corresponding DOM work entirely for disabled
-    // parts, so nothing needs stripping here.
-    const result = await scraper.getListingDetails(listingId, signal, {
+    const result = await this.source.getListingDetails(args.listingId as ListingId, signal, {
       includeImages: args.includeImages,
       includeSellerInfo: args.includeSellerInfo,
     });

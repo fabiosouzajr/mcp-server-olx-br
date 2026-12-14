@@ -1,16 +1,9 @@
 import { describe, it, expect } from 'vitest';
 
-import {
-  createResult,
-  createError,
-  isSuccess,
-  isError,
-  type Result,
-  type Brand as _Brand,
-  type ListingId,
-  type CategoryId,
-  type LocationId,
-} from './types.js';
+import { createResult, createError, isSuccess, isError, type Result, type Brand } from './types.js';
+
+type ListingId = Brand<string, 'ListingId'>;
+type CategoryId = Brand<string, 'CategoryId'>;
 
 describe('Core Types', () => {
   describe('Result type utilities', () => {
@@ -150,17 +143,14 @@ describe('Core Types', () => {
     it('should create branded types with proper type safety', () => {
       const listingId = 'listing-123' as ListingId;
       const categoryId = 'electronics' as CategoryId;
-      const locationId = 'lisboa' as LocationId;
 
       // These should be treated as distinct types
       expect(typeof listingId).toBe('string');
       expect(typeof categoryId).toBe('string');
-      expect(typeof locationId).toBe('string');
 
       // But they maintain their string values
       expect(listingId).toBe('listing-123');
       expect(categoryId).toBe('electronics');
-      expect(locationId).toBe('lisboa');
     });
 
     it('should prevent accidental type mixing in function parameters', () => {

@@ -1,8 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 import { GetListingDetailsTool } from './get-listing-details.tool.js';
-import { OlxScraperFactory } from '../../scrapers/olx/scraper.factory.js';
-import { BaseOlxScraper } from '../../scrapers/olx/base-olx.scraper.js';
 import {
   createMockListing,
   createSuccessResult,
@@ -11,31 +9,21 @@ import {
   assertIsError,
 } from '../../../tests/utils/test-helpers.js';
 import { createMockAbortSignal } from '../../../tests/mocks/mcp.mock.js';
-import type { ListingId } from '../../core/types.js';
+import type { ListingId, ListingSource } from '../../scrapers/olx-br/types.js';
 
 describe('GetListingDetailsTool', () => {
   let detailsTool: GetListingDetailsTool;
-  let mockScraper: BaseOlxScraper;
-  let mockScraperFactory: OlxScraperFactory;
+  let source: ListingSource;
 
   beforeEach(() => {
-    mockScraper = {
-      getListingDetails: vi.fn(),
-    } as unknown as BaseOlxScraper;
-
-    mockScraperFactory = {
-      getScraper: vi.fn().mockReturnValue(mockScraper),
-    } as unknown as OlxScraperFactory;
-
-    detailsTool = new GetListingDetailsTool(mockScraperFactory);
+    source = { scrape: vi.fn(), getListingDetails: vi.fn() };
+    detailsTool = new GetListingDetailsTool(source);
   });
 
   describe('Tool properties', () => {
     it('should have correct name and description', () => {
       expect(detailsTool.name).toBe('getListingDetails');
-      expect(detailsTool.description).toContain(
-        'Get detailed information about a specific OLX listing'
-      );
+      expect(detailsTool.description).toContain('olx.com.br');
       expect(detailsTool.inputSchema).toBeDefined();
     });
   });
@@ -43,27 +31,26 @@ describe('GetListingDetailsTool', () => {
   describe('Successful detail retrieval', () => {
     it('should get listing details with minimal arguments', async () => {
       const mockListing = createMockListing({
-        id: 'ABC123' as ListingId,
+        id: '1001' as ListingId,
         title: 'iPhone 13 Pro Max',
         description: 'Excellent condition iPhone',
-        price: '800€',
+        price: 'R$ 800',
       });
 
-      (mockScraper.getListingDetails as any).mockResolvedValue(createSuccessResult(mockListing));
+      (source.getListingDetails as any).mockResolvedValue(createSuccessResult(mockListing));
 
       const result = await detailsTool.execute({
-        domain: 'olx.pt',
-        listingId: 'ABC123',
+        listingId: '1001',
       });
 
       assertIsSuccess(result);
-      expect(result.data.id).toBe('ABC123');
+      expect(result.data.id).toBe('1001');
       expect(result.data.title).toBe('iPhone 13 Pro Max');
       expect(result.data.description).toBe('Excellent condition iPhone');
-      expect(result.data.price).toBe('800€');
+      expect(result.data.price).toBe('R$ 800');
 
       // Verify scraper was called with schema defaults applied
-      expect(mockScraper.getListingDetails).toHaveBeenCalledWith('ABC123', undefined, {
+      expect(source.getListingDetails).toHaveBeenCalledWith('1001', undefined, {
         includeImages: true,
         includeSellerInfo: true,
       });
@@ -71,19 +58,17 @@ describe('GetListingDetailsTool', () => {
 
     it('should handle all input arguments', async () => {
       const mockListing = createMockListing();
-      (mockScraper.getListingDetails as any).mockResolvedValue(createSuccessResult(mockListing));
+      (source.getListingDetails as any).mockResolvedValue(createSuccessResult(mockListing));
 
       const result = await detailsTool.execute({
-        domain: 'olx.pl',
-        listingId: 'XYZ789',
+        listingId: '1002',
         includeImages: true,
         includeSellerInfo: false,
       });
 
       assertIsSuccess(result);
-      expect(mockScraperFactory.getScraper).toHaveBeenCalledWith('olx.pl');
       // Both flags are forwarded verbatim to the scraper
-      expect(mockScraper.getListingDetails).toHaveBeenCalledWith('XYZ789', undefined, {
+      expect(source.getListingDetails).toHaveBeenCalledWith('1002', undefined, {
         includeImages: true,
         includeSellerInfo: false,
       });
@@ -91,17 +76,16 @@ describe('GetListingDetailsTool', () => {
 
     it('should use default values for optional parameters', async () => {
       const mockListing = createMockListing();
-      (mockScraper.getListingDetails as any).mockResolvedValue(createSuccessResult(mockListing));
+      (source.getListingDetails as any).mockResolvedValue(createSuccessResult(mockListing));
 
       const result = await detailsTool.execute({
-        domain: 'olx.pt',
-        listingId: 'DEF456',
+        listingId: '1003',
         // includeImages defaults to true
         // includeSellerInfo defaults to true
       });
 
       assertIsSuccess(result);
-      expect(mockScraper.getListingDetails).toHaveBeenCalledWith('DEF456', undefined, {
+      expect(source.getListingDetails).toHaveBeenCalledWith('1003', undefined, {
         includeImages: true,
         includeSellerInfo: true,
       });
@@ -109,50 +93,41 @@ describe('GetListingDetailsTool', () => {
 
     it('should return complete listing information', async () => {
       const completeListing = createMockListing({
-        id: 'COMPLETE123' as ListingId,
+        id: '1004' as ListingId,
         title: 'Complete Listing',
         description: 'Full description with all details',
-        price: '1500€',
-        location: 'Lisboa, Portugal',
+        price: 'R$ 1.500',
+        location: 'Centro, Campinas - SP',
         category: 'Electronics',
         imageUrl: 'https://example.com/image.jpg',
-        url: 'https://olx.pt/listing/COMPLETE123',
+        url: 'https://www.olx.com.br/vi/1004',
         publishedAt: new Date('2023-01-15'),
-        seller: {
-          name: 'Trusted Seller',
-          verified: true,
-          memberSince: new Date('2022-01-01'),
-          phone: '+351 123 456 789',
-        },
+        seller: { name: 'Trusted Seller', professional: true },
       });
 
-      (mockScraper.getListingDetails as any).mockResolvedValue(
-        createSuccessResult(completeListing)
-      );
+      (source.getListingDetails as any).mockResolvedValue(createSuccessResult(completeListing));
 
       const result = await detailsTool.execute({
-        domain: 'olx.pt',
-        listingId: 'COMPLETE123',
+        listingId: '1004',
       });
 
       assertIsSuccess(result);
       expect(result.data).toEqual(completeListing);
       expect(result.data.seller?.name).toBe('Trusted Seller');
-      expect(result.data.seller?.verified).toBe(true);
-      expect(result.data.seller?.phone).toBe('+351 123 456 789');
+      expect(result.data.seller?.professional).toBe(true);
     });
   });
 
   describe('Abort signal handling', () => {
     it('should pass abort signal to scraper', async () => {
       const mockListing = createMockListing();
-      (mockScraper.getListingDetails as any).mockResolvedValue(createSuccessResult(mockListing));
+      (source.getListingDetails as any).mockResolvedValue(createSuccessResult(mockListing));
 
       const abortSignal = createMockAbortSignal(false);
 
-      await detailsTool.execute({ domain: 'olx.pt', listingId: 'TEST123' }, abortSignal);
+      await detailsTool.execute({ listingId: '1005' }, abortSignal);
 
-      expect(mockScraper.getListingDetails).toHaveBeenCalledWith('TEST123', abortSignal, {
+      expect(source.getListingDetails).toHaveBeenCalledWith('1005', abortSignal, {
         includeImages: true,
         includeSellerInfo: true,
       });
@@ -161,10 +136,7 @@ describe('GetListingDetailsTool', () => {
     it('should handle pre-aborted signal', async () => {
       const abortSignal = createMockAbortSignal(true);
 
-      const result = await detailsTool.execute(
-        { domain: 'olx.pt', listingId: 'TEST123' },
-        abortSignal
-      );
+      const result = await detailsTool.execute({ listingId: '1005' }, abortSignal);
 
       assertIsError(result);
       expect(result.error.message).toBe('Operation cancelled');
@@ -174,11 +146,10 @@ describe('GetListingDetailsTool', () => {
   describe('Error handling', () => {
     it('should handle scraper errors', async () => {
       const errorMessage = 'Listing not found';
-      (mockScraper.getListingDetails as any).mockResolvedValue(createErrorResult(errorMessage));
+      (source.getListingDetails as any).mockResolvedValue(createErrorResult(errorMessage));
 
       const result = await detailsTool.execute({
-        domain: 'olx.pt',
-        listingId: 'NOTFOUND123',
+        listingId: '1006',
       });
 
       assertIsError(result);
@@ -187,11 +158,10 @@ describe('GetListingDetailsTool', () => {
 
     it('should handle network errors', async () => {
       const errorMessage = 'Network connection timeout';
-      (mockScraper.getListingDetails as any).mockResolvedValue(createErrorResult(errorMessage));
+      (source.getListingDetails as any).mockResolvedValue(createErrorResult(errorMessage));
 
       const result = await detailsTool.execute({
-        domain: 'olx.pt',
-        listingId: 'NETWORK123',
+        listingId: '1007',
       });
 
       assertIsError(result);
@@ -200,11 +170,10 @@ describe('GetListingDetailsTool', () => {
 
     it('should handle scraper exceptions', async () => {
       const error = new Error('Unexpected scraper error');
-      (mockScraper.getListingDetails as any).mockRejectedValue(error);
+      (source.getListingDetails as any).mockRejectedValue(error);
 
       const result = await detailsTool.execute({
-        domain: 'olx.pt',
-        listingId: 'ERROR123',
+        listingId: '1008',
       });
 
       assertIsError(result);
@@ -213,11 +182,10 @@ describe('GetListingDetailsTool', () => {
 
     it('should handle listing parsing errors', async () => {
       const error = new Error('Failed to parse listing content');
-      (mockScraper.getListingDetails as any).mockResolvedValue(createErrorResult(error));
+      (source.getListingDetails as any).mockResolvedValue(createErrorResult(error));
 
       const result = await detailsTool.execute({
-        domain: 'olx.pt',
-        listingId: 'PARSE123',
+        listingId: '1009',
       });
 
       assertIsError(result);
@@ -238,7 +206,7 @@ describe('GetListingDetailsTool', () => {
 
     it('should reject missing listing ID', async () => {
       // @ts-expect-error Testing invalid input
-      const result = await detailsTool.execute({ domain: 'olx.pt' });
+      const result = await detailsTool.execute({});
 
       assertIsError(result);
       expect(result.error.message).toContain('Validation error');
@@ -257,12 +225,11 @@ describe('GetListingDetailsTool', () => {
 
     it('should validate boolean flags correctly', async () => {
       const mockListing = createMockListing();
-      (mockScraper.getListingDetails as any).mockResolvedValue(createSuccessResult(mockListing));
+      (source.getListingDetails as any).mockResolvedValue(createSuccessResult(mockListing));
 
       // Valid boolean values
       const result = await detailsTool.execute({
-        domain: 'olx.pt',
-        listingId: 'VALID123',
+        listingId: '1010',
         includeImages: true,
         includeSellerInfo: false,
       });
@@ -272,7 +239,7 @@ describe('GetListingDetailsTool', () => {
       // Invalid boolean value
       // @ts-expect-error Testing invalid input
       const result2 = await detailsTool.execute({
-        listingId: 'TEST123',
+        listingId: '1005',
         includeImages: 'yes',
       });
 
@@ -284,47 +251,36 @@ describe('GetListingDetailsTool', () => {
   describe('ListingId type conversion', () => {
     it('should convert string to ListingId type', async () => {
       const mockListing = createMockListing();
-      (mockScraper.getListingDetails as any).mockResolvedValue(createSuccessResult(mockListing));
+      (source.getListingDetails as any).mockResolvedValue(createSuccessResult(mockListing));
 
       await detailsTool.execute({
-        domain: 'olx.pt',
-        listingId: 'TYPE123',
+        listingId: '1011',
       });
 
-      const [listingIdParam] = (mockScraper.getListingDetails as any).mock.calls[0];
+      const [listingIdParam] = (source.getListingDetails as any).mock.calls[0];
 
       // The ID should be passed as-is to the scraper
-      expect(listingIdParam).toBe('TYPE123');
+      expect(listingIdParam).toBe('1011');
       expect(typeof listingIdParam).toBe('string');
     });
 
-    it('should handle special characters in listing IDs', async () => {
-      const mockListing = createMockListing();
-      (mockScraper.getListingDetails as any).mockResolvedValue(createSuccessResult(mockListing));
-
-      const specialIds = ['ABC-123', 'XYZ_456', '123ABC', 'test.listing', 'ID123456789'];
-
-      for (const listingId of specialIds) {
-        (mockScraper.getListingDetails as any).mockClear();
-
-        const result = await detailsTool.execute({ domain: 'olx.pt', listingId });
-
-        assertIsSuccess(result);
-        expect(mockScraper.getListingDetails).toHaveBeenCalledWith(listingId, undefined, {
-          includeImages: true,
-          includeSellerInfo: true,
-        });
+    it('rejects a non-numeric listing id', async () => {
+      for (const listingId of ['ABC123', '12-3', '../1', '1234567890123456']) {
+        const result = await detailsTool.execute({ listingId });
+        assertIsError(result);
+        expect(result.error.message).toContain('listingId');
       }
+      expect(source.getListingDetails).not.toHaveBeenCalled();
     });
   });
 
   describe('Integration scenarios', () => {
     it('should handle concurrent detail requests', async () => {
       const mockListing = createMockListing();
-      (mockScraper.getListingDetails as any).mockResolvedValue(createSuccessResult(mockListing));
+      (source.getListingDetails as any).mockResolvedValue(createSuccessResult(mockListing));
 
       const requests = Array.from({ length: 5 }, (_, i) =>
-        detailsTool.execute({ domain: 'olx.pt', listingId: `CONCURRENT${i}` })
+        detailsTool.execute({ listingId: `200${i}` })
       );
 
       const results = await Promise.all(requests);
@@ -334,14 +290,14 @@ describe('GetListingDetailsTool', () => {
         expect(result.data.id).toBe(mockListing.id);
       });
 
-      expect(mockScraper.getListingDetails).toHaveBeenCalledTimes(5);
+      expect(source.getListingDetails).toHaveBeenCalledTimes(5);
     });
 
     it('should handle mixed success and error responses', async () => {
       const mockListing = createMockListing();
       let callCount = 0;
 
-      (mockScraper.getListingDetails as any).mockImplementation(() => {
+      (source.getListingDetails as any).mockImplementation(() => {
         callCount++;
         if (callCount % 2 === 0) {
           return Promise.resolve(createErrorResult('Not found'));
@@ -350,7 +306,7 @@ describe('GetListingDetailsTool', () => {
       });
 
       const requests = Array.from({ length: 4 }, (_, i) =>
-        detailsTool.execute({ domain: 'olx.pt', listingId: `MIXED${i}` })
+        detailsTool.execute({ listingId: `300${i}` })
       );
 
       const results = await Promise.all(requests);
@@ -363,9 +319,9 @@ describe('GetListingDetailsTool', () => {
 
     it('should handle listings with minimal data', async () => {
       const minimalListing = createMockListing({
-        id: 'MINIMAL123' as ListingId,
+        id: '1014' as ListingId,
         title: 'Basic Title',
-        url: 'https://olx.pt/listing/MINIMAL123',
+        url: 'https://www.olx.com.br/vi/1014',
         // All other fields undefined/optional
         price: undefined,
         description: undefined,
@@ -373,17 +329,16 @@ describe('GetListingDetailsTool', () => {
         seller: undefined,
       });
 
-      (mockScraper.getListingDetails as any).mockResolvedValue(createSuccessResult(minimalListing));
+      (source.getListingDetails as any).mockResolvedValue(createSuccessResult(minimalListing));
 
       const result = await detailsTool.execute({
-        domain: 'olx.pt',
-        listingId: 'MINIMAL123',
+        listingId: '1014',
       });
 
       assertIsSuccess(result);
-      expect(result.data.id).toBe('MINIMAL123');
+      expect(result.data.id).toBe('1014');
       expect(result.data.title).toBe('Basic Title');
-      expect(result.data.url).toBe('https://olx.pt/listing/MINIMAL123');
+      expect(result.data.url).toBe('https://www.olx.com.br/vi/1014');
       expect(result.data.price).toBeUndefined();
       expect(result.data.description).toBeUndefined();
       expect(result.data.seller).toBeUndefined();
@@ -395,11 +350,10 @@ describe('GetListingDetailsTool', () => {
         title: 'Listing with large description',
       });
 
-      (mockScraper.getListingDetails as any).mockResolvedValue(createSuccessResult(largeListing));
+      (source.getListingDetails as any).mockResolvedValue(createSuccessResult(largeListing));
 
       const result = await detailsTool.execute({
-        domain: 'olx.pt',
-        listingId: 'LARGE123',
+        listingId: '1015',
       });
 
       assertIsSuccess(result);
@@ -410,10 +364,10 @@ describe('GetListingDetailsTool', () => {
   describe('Performance considerations', () => {
     it('should handle rapid successive requests', async () => {
       const mockListing = createMockListing();
-      (mockScraper.getListingDetails as any).mockResolvedValue(createSuccessResult(mockListing));
+      (source.getListingDetails as any).mockResolvedValue(createSuccessResult(mockListing));
 
       const requests = Array.from({ length: 10 }, (_, i) =>
-        detailsTool.execute({ domain: 'olx.pt', listingId: `RAPID${i}` })
+        detailsTool.execute({ listingId: `400${i}` })
       );
 
       const results = await Promise.all(requests);
@@ -422,29 +376,29 @@ describe('GetListingDetailsTool', () => {
         assertIsSuccess(result);
       });
 
-      expect(mockScraper.getListingDetails).toHaveBeenCalledTimes(10);
+      expect(source.getListingDetails).toHaveBeenCalledTimes(10);
     });
 
     it('should not interfere with other tool instances', async () => {
       // Create another instance of the tool
-      const anotherTool = new GetListingDetailsTool(mockScraperFactory);
+      const anotherTool = new GetListingDetailsTool(source);
 
       const mockListing = createMockListing();
-      (mockScraper.getListingDetails as any).mockResolvedValue(createSuccessResult(mockListing));
+      (source.getListingDetails as any).mockResolvedValue(createSuccessResult(mockListing));
 
       // Execute from both instances
-      const result1 = await detailsTool.execute({ domain: 'olx.pt', listingId: 'FIRST123' });
-      const result2 = await anotherTool.execute({ domain: 'olx.pt', listingId: 'SECOND123' });
+      const result1 = await detailsTool.execute({ listingId: '1012' });
+      const result2 = await anotherTool.execute({ listingId: '1013' });
 
       assertIsSuccess(result1);
       assertIsSuccess(result2);
 
-      expect(mockScraper.getListingDetails).toHaveBeenCalledTimes(2);
-      expect(mockScraper.getListingDetails).toHaveBeenNthCalledWith(1, 'FIRST123', undefined, {
+      expect(source.getListingDetails).toHaveBeenCalledTimes(2);
+      expect(source.getListingDetails).toHaveBeenNthCalledWith(1, '1012', undefined, {
         includeImages: true,
         includeSellerInfo: true,
       });
-      expect(mockScraper.getListingDetails).toHaveBeenNthCalledWith(2, 'SECOND123', undefined, {
+      expect(source.getListingDetails).toHaveBeenNthCalledWith(2, '1013', undefined, {
         includeImages: true,
         includeSellerInfo: true,
       });
