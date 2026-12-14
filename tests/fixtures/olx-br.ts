@@ -41,3 +41,34 @@ export function searchPageHtml(opts: {
   const middle = '{"ads":'.length + Math.floor(ads.length / 2);
   return `<html><body>${flightScript(payload.slice(0, middle))}${flightScript(payload.slice(middle))}</body></html>`;
 }
+
+export const listingDataJson = (adOverrides: Record<string, unknown> = {}): string =>
+  JSON.stringify({
+    ad: {
+      listId: 1489436908,
+      subject: 'BICICLETA ARO 26 CALOI ALUMÍNIO ',
+      body: 'Pouco uso, estado excelente.',
+      priceValue: 'R$ 580',
+      showPrice: true,
+      categoryName: 'Ciclismo',
+      origListTime: 1787350060,
+      friendlyUrl: LISTING_URL,
+      professionalAd: false,
+      user: { name: 'vendedor-teste' },
+      images: [
+        { original: IMAGE },
+        { original: 'https://img.olx.com.br/images/36/361603742963914.jpg' },
+      ],
+      location: {
+        neighbourhood: 'Jardim Botânico',
+        municipality: 'Ribeirão Preto',
+        uf: 'SP',
+        zone: 'regiao-de-ribeirao-preto',
+      },
+      properties: [
+        { name: 'category', label: 'Categoria', value: 'Ciclismo' },
+        { name: 'sports_cycling_rim', label: 'Aro', value: 'Aro 26' },
+      ],
+      ...adOverrides,
+    },
+  });
