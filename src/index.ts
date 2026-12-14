@@ -22,18 +22,19 @@ if (process.argv.includes('--version') || process.argv.includes('-v')) {
 // Handle --help flag
 if (process.argv.includes('--help') || process.argv.includes('-h')) {
   console.log(`
-OLX MCP Server v${version}
+mcp-server-olx-br v${version}
 A Model Context Protocol server for searching OLX Brasil listings.
 
-Usage: olx-mcp
+Usage: mcp-server-olx-br
 
 This server is designed to be used with Claude Desktop.
 Configure it in your claude_desktop_config.json:
 
 {
   "mcpServers": {
-    "olx-mcp": {
-      "command": "olx-mcp"
+    "mcp-server-olx-br": {
+      "command": "node",
+      "args": ["/absolute/path/to/mcp-server-olx-br/dist/index.js"]
     }
   }
 }
@@ -45,7 +46,7 @@ Searches olx.com.br (Brazil)
 
 async function main() {
   const server = new OLXMCPServer({
-    name: 'olx-mcp-server',
+    name: 'mcp-server-olx-br',
     version: version,
     headless: true,
   });

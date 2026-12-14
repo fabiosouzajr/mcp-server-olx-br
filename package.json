@@ -1,10 +1,10 @@
 {
-  "name": "olx-mcp",
+  "name": "mcp-server-olx-br",
   "version": "1.0.14",
   "type": "module",
   "main": "dist/index.js",
   "bin": {
-    "olx-mcp": "bin/olx-mcp-wrapper.js"
+    "mcp-server-olx-br": "bin/mcp-server-olx-br.js"
   },
   "files": [
     "bin/**/*",
@@ -24,6 +24,7 @@
     "start": "node dist/index.js",
     "test": "vitest --run",
     "test:watch": "vitest --watch",
+    "test:live": "vitest --run --config vitest.live.config.ts",
     "test:coverage": "vitest --run --coverage",
     "test:ui": "vitest --ui",
     "lint": "eslint src tests --ext .ts",
@@ -38,9 +39,7 @@
     "test:working": "vitest --run",
     "test:coverage:working": "vitest --run --coverage",
     "prepare": "husky install",
-    "postinstall": "playwright install chromium --with-deps || echo 'Playwright browsers will be installed on first use'",
-    "prepublishOnly": "npm run ci",
-    "postpack": "echo '✅ Package created successfully! Install with: npm install -g olx-mcp'"
+    "postinstall": "playwright install chromium --with-deps || echo 'Playwright browsers will be installed on first use'"
   },
   "keywords": [
     "mcp",
@@ -50,24 +49,21 @@
     "model-context-protocol",
     "web-scraping",
     "marketplace",
-    "europe",
-    "portugal",
-    "poland"
+    "brazil",
+    "brasil",
+    "olx-brasil"
   ],
-  "publishConfig": {
-    "access": "public"
-  },
   "author": "Łukasz Margiela",
   "license": "MIT",
-  "description": "OLX MCP server that enables Claude Desktop to browse and search OLX listings across multiple domains (PT, PL, BG, RO, UA)",
+  "description": "OLX Brasil (olx.com.br) MCP server: search listings and read listing details from Claude",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/l-margiela/olx-mcp.git"
+    "url": "git+https://github.com/fabiosouzajr/mcp-server-olx-br.git"
   },
   "bugs": {
-    "url": "https://github.com/l-margiela/olx-mcp/issues"
+    "url": "https://github.com/fabiosouzajr/mcp-server-olx-br/issues"
   },
-  "homepage": "https://github.com/l-margiela/olx-mcp#readme",
+  "homepage": "https://github.com/fabiosouzajr/mcp-server-olx-br#readme",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.17.4",
     "playwright": "^1.55.0",
@@ -94,5 +90,6 @@
   },
   "allowScripts": {
     "esbuild@0.28.2": true
-  }
+  },
+  "private": true
 }

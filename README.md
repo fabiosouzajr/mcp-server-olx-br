@@ -1,4 +1,6 @@
-# OLX MCP Server
+# mcp-server-olx-br
+
+An MCP server that lets Claude search OLX Brasil (olx.com.br) and read listing details.
 
 Why search for e-waste in your area by yourself if Claude can do it for you?
 
@@ -6,12 +8,14 @@ Why search for e-waste in your area by yourself if Claude can do it for you?
 
 ## Features
 
-- 🌍 **Multi-Domain Support**: Search across 5 OLX domains (Portugal, Poland, Bulgaria, Romania, Ukraine)
-- 🔍 **Search Listings**: Search with filters for category, location, price range, and sorting
-- 📋 **Listing Details**: Get detailed information about specific listings including seller info
-- 🎭 **Browser Automation**: Reliable web scraping using Playwright
+- 🇧🇷 **OLX Brasil**: searches olx.com.br
+- 🔍 **Search listings**: by words, category, state, city and price range, with sorting and pages
+- 📋 **Listing details**: description, attributes, price, location, seller and images
+- 🎭 **Browser automation**: reads pages with Playwright and reports an error when OLX blocks the request or ignores a filter
 
-<img width="739" height="858" alt="Screenshot 2025-09-02 at 22 47 54" src="https://github.com/user-attachments/assets/c6fee7a4-fa84-4ca5-9eb0-7dc8a1ed6c58" />
+## Before you use it
+
+olx.com.br refuses headless browsers, so **the server disguises its automation** by sending a desktop browser user agent. The site's `robots.txt` **disallows** the search and listing paths the server uses, and OLX's terms of use have not been reviewed. See [the decision record](docs/adr/0001-disguise-automation-to-reach-olx.md). Use it at your own risk.
 
 ## Installation
 
@@ -20,7 +24,7 @@ Why search for e-waste in your area by yourself if Claude can do it for you?
 - Node.js 20.19 or later
 - Chromium for Playwright. Installation downloads it automatically; if that fails, run `npx playwright install chromium`.
 
-This fork is installed from source. The `olx-mcp` package on npm is published from the [original project](https://github.com/l-margiela/olx-mcp) and does not include this fork's changes.
+The server is distributed only as source on GitHub, not as an npm package.
 
 ### 1. Build the server
 
@@ -43,7 +47,7 @@ npm run build
 ```json
 {
   "mcpServers": {
-    "olx-mcp": {
+    "mcp-server-olx-br": {
       "command": "node",
       "args": ["/absolute/path/to/mcp-server-olx-br/dist/index.js"]
     }
@@ -67,56 +71,52 @@ Then restart Claude Desktop.
 
 ## Usage
 
-Once configured, you can use the following tools in your MCP client:
+Once configured, you can use the following tools in your MCP client.
 
-### Search Listings
+### Search listings
 
 Tool name: `searchListings`
 
-Search for listings on any supported OLX domain with various filters:
-
 ```
-Can you search for "apartments" in "Lisboa" on OLX Portugal with a maximum price of 1000 euros?
+Procure bicicletas aro 29 em São Paulo até R$ 1.500
 ```
 
 ```
-Search for "telefon" in "warszawa" on OLX Poland with prices between 100-500 PLN?
+Quais são os anúncios mais recentes de geladeira em Ribeirão Preto?
 ```
 
 **Parameters:**
 
-- `domain` (required): OLX domain ('olx.pt', 'olx.pl', 'olx.bg', 'olx.ro', 'olx.ua')
-- `query` (optional): Search term, 1-100 characters
-- `category` (optional): Category filter
-- `location` (optional): Location filter
-- `minPrice` (optional): Minimum price, 0 or more
-- `maxPrice` (optional): Maximum price, not lower than `minPrice`
-- `page` (default: 1): Page number
-- `limit` (default: 20): Items per page, 1-50
-- `sortBy` (default: 'relevance'): Sort order ('relevance', 'date', 'price-asc', 'price-desc')
+- `query` (optional): words to search for, 1-100 characters
+- `category` (optional): olx.com.br category slug, such as `ciclismo`
+- `state` (optional): state code (UF), such as `SP` or `BA`
+- `city` (optional): city name, such as `Ribeirão Preto`; requires `state`. Zones and neighbourhoods are not supported.
+- `minPrice`, `maxPrice` (optional): whole reais, `maxPrice` not lower than `minPrice`
+- `page` (default: 1): results page; OLX has 50 listings on a page
+- `limit` (default: 50, at most 50): listings to return from that page
+- `sortBy` (default: `relevance`): `relevance`, `date` (newest first), `price-asc` or `price-desc`
 
-At least one of `query`, `category` or `location` is required.
+At least one of `query`, `category` or `state` is required.
 
-### Listing Details
+#### Which cities work
+
+All 27 state capitals were checked on the live site on 2026-12-14. For São Paulo and Rio de Janeiro, nearly every city's address comes from OLX's own sitemaps. Elsewhere OLX publishes city addresses for only some cities, and the server has to assume the rest, so **some smaller cities cannot be searched**. You then get an error saying to search the whole state; the search is never silently widened.
+
+`scripts/generate-locations.mjs` rebuilds the city table.
+
+### Listing details
 
 Tool name: `getListingDetails`
 
-Get detailed information about a specific listing from any supported domain:
-
 ```
-Can you get the details for listing "ABC123" from OLX Portugal?
-```
-
-```
-Show me details for listing "XYZ789" from OLX Poland including images?
+Mostre os detalhes do anúncio 1489436908
 ```
 
 **Parameters:**
 
-- `domain` (required): OLX domain ('olx.pt', 'olx.pl', 'olx.bg', 'olx.ro', 'olx.ua')
-- `listingId` (required): The ID of the listing (letters, digits, `.`, `_` and `-` only)
-- `includeImages` (default: true): Include the listing's gallery image URLs
-- `includeSellerInfo` (default: true): Include seller information
+- `listingId` (required): the numeric id returned by `searchListings`
+- `includeImages` (default: true): include the listing's image URLs
+- `includeSellerInfo` (default: true): include the seller's name and whether it is a business
 
 ## Development
 
@@ -125,28 +125,22 @@ Show me details for listing "XYZ789" from OLX Poland including images?
 - `npm run build` - Build the TypeScript project
 - `npm run dev` - Run the server from source with `tsx`
 - `npm start` - Run the built server
-- `npm test` - Run all tests
+- `npm test` - Run all tests (no network)
+- `npm run test:live` - Search and open a listing on the real olx.com.br
 - `npm run lint` - Lint sources and tests
 - `npm run type-check` - Type-check without emitting files
-- `npm run ci` - Clean, lint, type-check, test with coverage (without the PT and PL scraper tests) and build
+- `npm run ci` - Clean, lint, type-check, test with coverage and build
 - `npm run clean` - Clean build artifacts
 
-### Releasing
-
-Releases are automated. Pushing a `v*` tag triggers `.github/workflows/release.yml`,
-which runs the full CI pipeline, publishes to npm (with provenance), and creates
-the GitHub Release:
-
-```bash
-npm version patch   # or minor/major; creates the version commit + v-tag
-git push origin main --follow-tags
-```
-
-Do **not** run `npm publish` manually — CI publishes on the tag push, so a local
-publish always fails with "cannot publish over previously published versions".
-Verify with `gh run list` (green "Release" run) and `gh release view vX.Y.Z`.
-
 ## Troubleshooting
+
+### "olx.com.br blocked the request (Cloudflare)"
+
+olx.com.br may block automated traffic, especially after many requests in a short time. The server does not retry a block. Wait before trying again.
+
+### "search page format changed" or "listing page format changed"
+
+OLX changed its pages. `npm run test:live` checks that the site still parses.
 
 ### MCP Inspector
 
@@ -155,6 +149,10 @@ For debugging MCP communication, you can use the MCP Inspector:
 ```bash
 npx @modelcontextprotocol/inspector node dist/index.js
 ```
+
+## Credits
+
+Forked from [l-margiela/olx-mcp](https://github.com/l-margiela/olx-mcp), a server for the European OLX sites.
 
 ## License
 

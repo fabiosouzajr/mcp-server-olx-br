@@ -13,7 +13,8 @@ export default defineConfig({
       'node_modules/**',
       'dist/**',
       'build/**',
-      '**/*.d.ts'
+      '**/*.d.ts',
+      '**/*.live.test.ts'
     ],
     coverage: {
       provider: 'v8',
