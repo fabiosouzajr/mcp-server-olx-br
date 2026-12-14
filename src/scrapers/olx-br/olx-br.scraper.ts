@@ -70,6 +70,7 @@ export class OlxBrScraper
           `olx.com.br does not recognise this category or location: ${requested}`
         );
       }
+      this.assertSuccess(response);
       const final = new URL(page.url()).pathname;
       if (final !== requested) {
         throw new NonRetryableError(
@@ -97,6 +98,7 @@ export class OlxBrScraper
       if (response?.status() === 404 || response?.status() === 410) {
         throw new NonRetryableError(`Listing ${id} not found or no longer available on olx.com.br`);
       }
+      this.assertSuccess(response);
       const json = await page
         .$eval('#initial-data', element => element.getAttribute('data-json'))
         .catch(() => null);
@@ -107,6 +109,14 @@ export class OlxBrScraper
       }
       return parseListingData(json, options);
     }, signal);
+  }
+
+  /** Server errors are worth another attempt; any other refusal is not. */
+  private assertSuccess(response: Response | null): void {
+    const status = response?.status() ?? 200;
+    if (status < 400) return;
+    const message = `olx.com.br answered HTTP ${status}`;
+    throw status >= 500 ? new Error(message) : new NonRetryableError(message);
   }
 
   private assertNotBlocked(response: Response | null, html: string): void {

@@ -153,4 +153,31 @@ describe('OlxBrScraper', () => {
     expect(errorOf(await scraper.getListingDetails(ID))).toMatch(/format changed/);
     expect(page.goto).toHaveBeenCalledTimes(1);
   });
+
+  it('names the HTTP status instead of blaming the page format', async () => {
+    respondWith(respond(429));
+    expect(errorOf(await scraper.scrape({ query: 'x' }))).toMatch(/answered HTTP 429/);
+    expect(errorOf(await scraper.getListingDetails(ID))).toMatch(/answered HTTP 429/);
+    expect(page.goto).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries a server error', async () => {
+    vi.useFakeTimers();
+    let current = '';
+    page.goto.mockImplementationOnce(async (url: string) => {
+      current = url;
+      return respond(502);
+    });
+    page.goto.mockImplementationOnce(async (url: string) => {
+      current = url;
+      return searchResponse();
+    });
+    page.url.mockImplementation(() => current);
+
+    const pending = scraper.scrape({ query: 'x' });
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect((await pending).success).toBe(true);
+    expect(page.goto).toHaveBeenCalledTimes(2);
+  });
 });

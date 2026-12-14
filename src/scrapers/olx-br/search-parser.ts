@@ -3,14 +3,26 @@ import { formatLocation } from './format.js';
 import { asArray, asNumber, asRecord, asString } from './json.js';
 import type { Listing, ListingId, SearchResult } from './types.js';
 
+const formatChanged = (what: string) =>
+  new NonRetryableError(`olx.com.br search page format changed: ${what}`);
+
+/** Decodes the body of a JSON string literal taken from the page. */
+function decode(literal: string): string {
+  try {
+    return JSON.parse(`"${literal}"`) as string;
+  } catch {
+    throw formatChanged('streamed data is not readable');
+  }
+}
+
 /** The page streams its React data as JSON string literals, cut at arbitrary points. */
 function streamedPayload(html: string): string {
   const chunks = html.matchAll(/self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)/g);
-  return [...chunks].map(match => JSON.parse(`"${match[1]}"`) as string).join('');
+  return [...chunks].map(match => decode(match[1] ?? '')).join('');
 }
 
 /** The JSON array opening at `start`, found by matching brackets outside strings. */
-function arrayAt(text: string, start: number): unknown[] {
+function arrayAt(text: string, start: number): { items: unknown[]; end: number } {
   let depth = 0;
   let inString = false;
   for (let i = start; i < text.length; i++) {
@@ -24,25 +36,29 @@ function arrayAt(text: string, start: number): unknown[] {
       depth++;
     } else if (char === ']' && --depth === 0) {
       try {
-        return asArray(JSON.parse(text.slice(start, i + 1)));
+        return { items: asArray(JSON.parse(text.slice(start, i + 1))), end: i + 1 };
       } catch {
-        return [];
+        break;
       }
     }
   }
-  return [];
+  return { items: [], end: start };
 }
 
-/** The page has several `ads` arrays; the results are the one with the most listings. */
+/**
+ * The page has several `ads` arrays. The results are the one the pagination data
+ * follows; failing that, the one with the most listings.
+ */
 function resultAds(payload: string): unknown[] {
   const key = '"ads":';
   let best: unknown[] = [];
   let bestCount = 0;
   for (let at = payload.indexOf(`${key}[`); at !== -1; at = payload.indexOf(`${key}[`, at + 1)) {
-    const ads = arrayAt(payload, at + key.length);
-    const count = ads.filter(ad => asNumber(asRecord(ad)?.['listId']) !== undefined).length;
+    const { items, end } = arrayAt(payload, at + key.length);
+    if (payload.startsWith(',"pageIndex":', end)) return items;
+    const count = items.filter(ad => asNumber(asRecord(ad)?.['listId']) !== undefined).length;
     if (count > bestCount) {
-      best = ads;
+      best = items;
       bestCount = count;
     }
   }
@@ -89,21 +105,20 @@ export function parseSearchPage(html: string): { result: SearchResult; appliedQu
 
   const totalCount = readNumber(payload, 'totalOfAds');
   if (totalCount === undefined) {
-    throw new NonRetryableError('olx.com.br search page format changed: totalOfAds not found');
+    throw formatChanged('totalOfAds not found');
   }
   const currentPage = readNumber(payload, 'pageIndex') ?? 1;
   const pageSize = readNumber(payload, 'pageSize') || 50;
-  const query = payload.match(/"topazioQuery":("(?:[^"\\]|\\.)*")/)?.[1];
-  const appliedQuery = query ? (JSON.parse(query) as string) : '';
+  const query = payload.match(/"topazioQuery":"((?:[^"\\]|\\.)*)"/)?.[1];
+  if (query === undefined) throw formatChanged('topazioQuery not found');
+  const appliedQuery = decode(query);
 
-  const listings = resultAds(payload)
+  const listings = (totalCount === 0 ? [] : resultAds(payload))
     .map(toListing)
     .filter(listing => listing !== undefined);
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
   if (totalCount > 0 && currentPage <= totalPages && listings.length === 0) {
-    throw new NonRetryableError(
-      `olx.com.br search page format changed: ${totalCount} results reported but none parsed`
-    );
+    throw formatChanged(`${totalCount} results reported but none parsed`);
   }
 
   return {

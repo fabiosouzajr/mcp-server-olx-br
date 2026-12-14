@@ -31,12 +31,13 @@ export function searchPageHtml(opts: {
   pageIndex?: number;
   pageSize?: number;
   topazioQuery?: string;
+  featuredAds?: unknown[];
 }): string {
   const ads = JSON.stringify(opts.ads);
   const payload =
     `{"ads":${ads},"pageIndex":${opts.pageIndex ?? 1},"totalOfAds":${opts.totalOfAds},` +
     `"pageSize":${opts.pageSize ?? 50},"topazioQuery":${JSON.stringify(opts.topazioQuery ?? '')},` +
-    `"topoVipSelection":{"ads":[]}}`;
+    `"topoVipSelection":{"ads":${JSON.stringify(opts.featuredAds ?? [])}}}`;
   // The site cuts chunks mid-string, so cut this one inside the ads array.
   const middle = '{"ads":'.length + Math.floor(ads.length / 2);
   return `<html><body>${flightScript(payload.slice(0, middle))}${flightScript(payload.slice(middle))}</body></html>`;

@@ -79,4 +79,33 @@ describe('parseSearchPage', () => {
       NonRetryableError
     );
   });
+
+  it('names the marker when OLX stops saying what it applied', () => {
+    const html = searchPageHtml({ ads: [searchAd()], totalOfAds: 1 }).replaceAll(
+      'topazioQuery',
+      'renamedQuery'
+    );
+    expect(() => parseSearchPage(html)).toThrow(/search page format changed.*topazioQuery/);
+  });
+
+  it('reports unreadable streamed data as a format change, not to be retried', () => {
+    const html = '<script>self.__next_f.push([1,"bad \\x escape"])</script>';
+    expect(() => parseSearchPage(html)).toThrow(NonRetryableError);
+    expect(() => parseSearchPage(html)).toThrow(/search page format changed/);
+  });
+
+  const featured = [3, 4, 5].map(listId => searchAd({ listId }));
+  it('does not mistake featured ads for the results', () => {
+    const html = searchPageHtml({
+      ads: [searchAd({ listId: 1 })],
+      totalOfAds: 1,
+      featuredAds: featured,
+    });
+    expect(parseSearchPage(html).result.listings.map(l => l.id)).toEqual(['1']);
+  });
+
+  it('returns nothing for a search with no matches even with featured ads', () => {
+    const html = searchPageHtml({ ads: [], totalOfAds: 0, featuredAds: featured });
+    expect(parseSearchPage(html).result.listings).toEqual([]);
+  });
 });
