@@ -60,18 +60,6 @@ export const createMockToolRegistration = (name: string, description: string) =>
   },
 });
 
-// Mock the entire MCP SDK
-export const mockMCPSDK = () => {
-  vi.mock('@modelcontextprotocol/sdk/server/index.js', () => ({
-    Server: vi.fn().mockImplementation(() => mockMCPServer),
-  }));
-
-  vi.mock('@modelcontextprotocol/sdk/types.js', () => ({
-    ListToolsRequestSchema: mockListToolsRequestSchema,
-    CallToolRequestSchema: mockCallToolRequestSchema,
-  }));
-};
-
 // Utility to simulate MCP tool calls
 export const simulateToolCall = async (
   toolHandler: (request: {
